@@ -6,7 +6,7 @@ import { getErrorMessage } from "../api/client.js";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, notice } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
@@ -47,6 +47,7 @@ export default function Login() {
         <p className="subtitle">Sign in to your account</p>
 
         {error && <div className="alert alert-error">{error}</div>}
+        {!error && notice && <div className="alert alert-info">{notice}</div>}
 
         <label htmlFor="email">Email</label>
         <input id="email" name="email" type="email" autoComplete="email"

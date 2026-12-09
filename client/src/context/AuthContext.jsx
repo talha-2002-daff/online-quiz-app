@@ -1,38 +1,93 @@
-import { createContext, useContext, useState } from "react";
-import api, { TOKEN_KEY, USER_KEY } from "../api/client.js";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import api, { TOKEN_KEY, setUnauthorizedHandler } from "../api/client.js";
 
 const AuthContext = createContext(null);
 
-function isTokenExpired(token) {
+const SESSION_EXPIRED = "Your session has expired. Please log in again.";
+const SESSION_INVALID = "Your session is no longer valid. Please log in again.";
+
+function getTokenExpiry(token) {
   try {
     const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return payload.exp * 1000 <= Date.now();
+    return payload.exp * 1000;
   } catch {
-    return true;
+    return 0;
   }
 }
 
-function loadStoredUser() {
-  const token = localStorage.getItem(TOKEN_KEY);
-  const storedUser = localStorage.getItem(USER_KEY);
-  if (!token || !storedUser || isTokenExpired(token)) {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    return null;
-  }
-  try {
-    return JSON.parse(storedUser);
-  } catch {
-    return null;
-  }
+function clearStoredSession() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem("quiz_user");
 }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(loadStoredUser);
+  const [user, setUser] = useState(null);
+  const [status, setStatus] = useState(function initialStatus() {
+    return localStorage.getItem(TOKEN_KEY) ? "checking" : "ready";
+  });
+  const [notice, setNotice] = useState("");
+  const sessionChecked = useRef(false);
+
+  const endSession = useCallback(function endSession(message) {
+    if (!localStorage.getItem(TOKEN_KEY)) return;
+    clearStoredSession();
+    setUser(null);
+    setNotice(message);
+  }, []);
+
+  useEffect(
+    function registerUnauthorizedHandler() {
+      setUnauthorizedHandler(function onUnauthorized(code) {
+        endSession(code === "TOKEN_EXPIRED" ? SESSION_EXPIRED : SESSION_INVALID);
+      });
+      return function unregister() {
+        setUnauthorizedHandler(null);
+      };
+    },
+    [endSession]
+  );
+
+  const checkSession = useCallback(async function checkSession() {
+    if (!localStorage.getItem(TOKEN_KEY)) {
+      setStatus("ready");
+      return;
+    }
+    setStatus("checking");
+    try {
+      const { data } = await api.get("/auth/me");
+      setUser(data.user);
+      setStatus("ready");
+    } catch (error) {
+      setStatus(error.response?.status === 401 ? "ready" : "error");
+    }
+  }, []);
+
+  useEffect(
+    function checkSessionOnLoad() {
+      if (sessionChecked.current) return;
+      sessionChecked.current = true;
+      checkSession();
+    },
+    [checkSession]
+  );
+
+  useEffect(
+    function scheduleAutoLogout() {
+      if (!user) return;
+      const remaining = getTokenExpiry(localStorage.getItem(TOKEN_KEY)) - Date.now();
+      const timer = setTimeout(function expireSession() {
+        endSession(SESSION_EXPIRED);
+      }, Math.max(remaining, 0));
+      return function cancelAutoLogout() {
+        clearTimeout(timer);
+      };
+    },
+    [user, endSession]
+  );
 
   function saveSession(data) {
     localStorage.setItem(TOKEN_KEY, data.token);
-    localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+    setNotice("");
     setUser(data.user);
     return data.user;
   }
@@ -48,13 +103,16 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+    clearStoredSession();
     setUser(null);
+    setStatus("ready");
+    setNotice("You have been logged out.");
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout }}>
+    <AuthContext.Provider
+      value={{ user, status, notice, login, register, logout, retrySessionCheck: checkSession }}
+    >
       {children}
     </AuthContext.Provider>
   );
