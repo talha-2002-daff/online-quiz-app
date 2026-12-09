@@ -5,6 +5,7 @@ import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import StudentDashboard from "./pages/student/StudentDashboard.jsx";
 import TeacherDashboard from "./pages/teacher/TeacherDashboard.jsx";
+import QuizEditor from "./pages/teacher/QuizEditor.jsx";
 
 export default function App() {
   const { user, status, logout, retrySessionCheck } = useAuth();
@@ -45,6 +46,14 @@ export default function App() {
       <Route
         path="/teacher"
         element={<ProtectedRoute roles={["teacher"]}><TeacherDashboard /></ProtectedRoute>}
+      />
+      <Route
+        path="/teacher/quizzes/new"
+        element={<ProtectedRoute roles={["teacher"]}><QuizEditor /></ProtectedRoute>}
+      />
+      <Route
+        path="/teacher/quizzes/:id/edit"
+        element={<ProtectedRoute roles={["teacher"]}><QuizEditor /></ProtectedRoute>}
       />
       <Route path="*" element={<Navigate to={homePathFor(user)} replace />} />
     </Routes>
