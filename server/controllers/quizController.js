@@ -1,5 +1,8 @@
 const mongoose = require("mongoose");
 const Quiz = require("../models/Quiz");
+const Attempt = require("../models/Attempt");
+
+const MIN_QUESTIONS_TO_PUBLISH = 3;
 
 function buildQuestions(input, existingQuestions = []) {
   if (input === undefined) return [];
@@ -24,13 +27,53 @@ function buildQuestions(input, existingQuestions = []) {
   });
 }
 
-function toQuizSummary(quiz) {
+function normalizeText(value) {
+  return String(value ?? "").trim();
+}
+
+function questionsChanged(existingQuestions, incomingQuestions) {
+  if (existingQuestions.length !== incomingQuestions.length) return true;
+
+  return incomingQuestions.some(function differs(incoming, index) {
+    const existing = existingQuestions[index];
+    const incomingOptions = Array.isArray(incoming.options) ? incoming.options : [];
+    return (
+      normalizeText(incoming.text) !== existing.text ||
+      Number(incoming.correctAnswer) !== existing.correctAnswer ||
+      incomingOptions.length !== existing.options.length ||
+      incomingOptions.some(function optionDiffers(option, optionIndex) {
+        return normalizeText(option) !== existing.options[optionIndex];
+      })
+    );
+  });
+}
+
+async function countAttempts(quizId) {
+  return Attempt.countDocuments({ quiz: quizId });
+}
+
+async function countAttemptsByQuiz(quizIds) {
+  const results = await Attempt.aggregate([
+    { $match: { quiz: { $in: quizIds } } },
+    { $group: { _id: "$quiz", count: { $sum: 1 } } },
+  ]);
+  const counts = new Map();
+  for (const result of results) {
+    counts.set(result._id.toString(), result.count);
+  }
+  return counts;
+}
+
+function toQuizSummary(quiz, attemptCount = 0) {
   return {
     _id: quiz._id,
     title: quiz.title,
     timeLimit: quiz.timeLimit,
     questionCount: quiz.questions.length,
     isPublished: quiz.isPublished,
+    publishedAt: quiz.publishedAt,
+    attemptCount,
+    isLocked: attemptCount > 0,
     createdAt: quiz.createdAt,
     updatedAt: quiz.updatedAt,
   };
@@ -77,13 +120,21 @@ async function createQuiz(req, res) {
 
 async function getMyQuizzes(req, res) {
   const quizzes = await Quiz.find({ teacher: req.user._id }).sort({ updatedAt: -1 });
-  res.json({ quizzes: quizzes.map(toQuizSummary) });
+  const counts = await countAttemptsByQuiz(quizzes.map((quiz) => quiz._id));
+
+  res.json({
+    quizzes: quizzes.map(function toSummary(quiz) {
+      return toQuizSummary(quiz, counts.get(quiz._id.toString()) || 0);
+    }),
+  });
 }
 
 async function getQuizForTeacher(req, res) {
   const quiz = await findOwnedQuiz(req, res);
   if (!quiz) return;
-  res.json({ quiz });
+
+  const attemptCount = await countAttempts(quiz._id);
+  res.json({ quiz, attemptCount, isLocked: attemptCount > 0 });
 }
 
 async function updateQuiz(req, res) {
@@ -91,6 +142,14 @@ async function updateQuiz(req, res) {
   if (!quiz) return;
 
   const { title, timeLimit, questions } = req.body || {};
+  const attemptCount = await countAttempts(quiz._id);
+  const isLocked = attemptCount > 0;
+
+  if (isLocked && timeLimit !== undefined && Number(timeLimit) !== quiz.timeLimit) {
+    return res.status(409).json({
+      message: "This quiz already has student attempts, so its time limit can no longer be changed.",
+    });
+  }
 
   if (title !== undefined) quiz.title = title;
   if (timeLimit !== undefined) quiz.timeLimit = timeLimit;
@@ -100,19 +159,93 @@ async function updateQuiz(req, res) {
     if (questionList === null) {
       return res.status(400).json({ message: "Questions must be a list" });
     }
-    quiz.questions = questionList;
+
+    if (isLocked) {
+      if (questionsChanged(quiz.questions, questionList)) {
+        return res.status(409).json({
+          message: "This quiz already has student attempts, so its questions can no longer be changed.",
+        });
+      }
+    } else {
+      if (quiz.isPublished && questionList.length < MIN_QUESTIONS_TO_PUBLISH) {
+        return res.status(400).json({
+          message: `A published quiz must keep at least ${MIN_QUESTIONS_TO_PUBLISH} questions. Unpublish it first to remove more.`,
+        });
+      }
+      quiz.questions = questionList;
+    }
   }
 
   await quiz.save();
-  res.json({ message: "Quiz updated successfully", quiz });
+  res.json({ message: "Quiz updated successfully", quiz, attemptCount, isLocked });
 }
 
 async function deleteQuiz(req, res) {
   const quiz = await findOwnedQuiz(req, res);
   if (!quiz) return;
 
+  if (await Attempt.exists({ quiz: quiz._id })) {
+    return res.status(409).json({
+      message: "This quiz has student attempts and cannot be deleted. You can unpublish it instead.",
+    });
+  }
+
   await quiz.deleteOne();
   res.json({ message: "Quiz deleted successfully" });
+}
+
+async function publishQuiz(req, res) {
+  const quiz = await findOwnedQuiz(req, res);
+  if (!quiz) return;
+
+  if (quiz.questions.length < MIN_QUESTIONS_TO_PUBLISH) {
+    return res.status(400).json({
+      message: `A quiz needs at least ${MIN_QUESTIONS_TO_PUBLISH} questions before it can be published. This quiz has ${quiz.questions.length}.`,
+    });
+  }
+
+  await quiz.validate();
+
+  const updated = await Quiz.findOneAndUpdate(
+    {
+      _id: quiz._id,
+      teacher: req.user._id,
+      [`questions.${MIN_QUESTIONS_TO_PUBLISH - 1}`]: { $exists: true },
+    },
+    { $set: { isPublished: true, publishedAt: quiz.isPublished ? quiz.publishedAt : new Date() } },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    return res.status(409).json({ message: "The quiz changed while publishing. Please refresh and try again." });
+  }
+
+  const attemptCount = await countAttempts(updated._id);
+  res.json({
+    message: quiz.isPublished ? "Quiz is already published" : "Quiz published successfully",
+    quiz: toQuizSummary(updated, attemptCount),
+  });
+}
+
+async function unpublishQuiz(req, res) {
+  const quiz = await findOwnedQuiz(req, res);
+  if (!quiz) return;
+
+  const updated = await Quiz.findOneAndUpdate(
+    { _id: quiz._id, teacher: req.user._id },
+    { $set: { isPublished: false } },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    return res.status(404).json({ message: "Quiz not found" });
+  }
+
+  const attemptCount = await countAttempts(updated._id);
+  res.json({
+    message: quiz.isPublished ? "Quiz unpublished successfully" : "Quiz is already unpublished",
+    quiz: toQuizSummary(updated, attemptCount),
+  });
 }
 
 async function getAvailableQuizzes(req, res) {
@@ -140,5 +273,7 @@ module.exports = {
   getQuizForTeacher,
   updateQuiz,
   deleteQuiz,
+  publishQuiz,
+  unpublishQuiz,
   getAvailableQuizzes,
 };
