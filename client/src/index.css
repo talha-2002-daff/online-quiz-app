@@ -272,6 +272,27 @@ input:focus {
   margin-top: 0;
 }
 
+.btn-success {
+  background: #16a34a;
+  color: #fff;
+}
+
+.btn-success:hover:not(:disabled) {
+  background: #15803d;
+}
+
+.alert-block {
+  margin-bottom: 1rem;
+}
+
+.lock-note {
+  font-size: 0.85rem;
+  color: #92400e;
+  background: #fef3c7;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+}
+
 .badge-draft {
   background: #e5e7eb;
   color: #374151;
@@ -329,6 +350,7 @@ input:focus {
 
 .quiz-card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.75rem;
 }

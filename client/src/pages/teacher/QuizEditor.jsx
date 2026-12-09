@@ -15,8 +15,16 @@ function createEmptyQuestion() {
   return { key: nextKey(), text: "", options: ["", "", "", ""], correctAnswer: null };
 }
 
-function validateQuiz(title, timeLimit, questions) {
+const MIN_QUESTIONS_TO_PUBLISH = 3;
+
+function validateQuiz(title, timeLimit, questions, isPublished) {
   const errors = [];
+
+  if (isPublished && questions.length < MIN_QUESTIONS_TO_PUBLISH) {
+    errors.push(
+      `A published quiz must keep at least ${MIN_QUESTIONS_TO_PUBLISH} questions. Unpublish it first to remove more.`
+    );
+  }
   const minutes = Number(timeLimit);
 
   if (!title.trim()) errors.push("Quiz title is required.");
@@ -52,6 +60,9 @@ export default function QuizEditor() {
   const [loadError, setLoadError] = useState("");
   const [errors, setErrors] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [isPublished, setIsPublished] = useState(false);
+  const [isLocked, setIsLocked] = useState(false);
+  const [attemptCount, setAttemptCount] = useState(0);
 
   useEffect(
     function loadQuiz() {
@@ -64,6 +75,9 @@ export default function QuizEditor() {
           if (!active) return;
           setTitle(data.quiz.title);
           setTimeLimit(String(data.quiz.timeLimit));
+          setIsPublished(data.quiz.isPublished);
+          setIsLocked(data.isLocked);
+          setAttemptCount(data.attemptCount);
           setQuestions(
             data.quiz.questions.map((question) => ({
               key: question._id,
@@ -102,23 +116,25 @@ export default function QuizEditor() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const validationErrors = validateQuiz(title, timeLimit, questions);
+    const validationErrors = validateQuiz(title, timeLimit, questions, isPublished);
     setErrors(validationErrors);
     if (validationErrors.length > 0) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
 
-    const payload = {
-      title: title.trim(),
-      timeLimit: Number(timeLimit),
-      questions: questions.map((question) => ({
-        _id: question._id,
-        text: question.text.trim(),
-        options: question.options.map((option) => option.trim()),
-        correctAnswer: question.correctAnswer,
-      })),
-    };
+    const payload = isLocked
+      ? { title: title.trim() }
+      : {
+          title: title.trim(),
+          timeLimit: Number(timeLimit),
+          questions: questions.map((question) => ({
+            _id: question._id,
+            text: question.text.trim(),
+            options: question.options.map((option) => option.trim()),
+            correctAnswer: question.correctAnswer,
+          })),
+        };
 
     setSaving(true);
     try {
@@ -160,6 +176,14 @@ export default function QuizEditor() {
       <p><Link to="/teacher">← Back to dashboard</Link></p>
 
       <form className="quiz-form" onSubmit={handleSubmit} noValidate>
+        {isLocked && (
+          <div className="alert alert-info alert-block">
+            🔒 This quiz has {attemptCount} student {attemptCount === 1 ? "attempt" : "attempts"}. To keep
+            results consistent, its questions and time limit can no longer be changed. You can still
+            edit the title.
+          </div>
+        )}
+
         {errors.length > 0 && (
           <div className="alert alert-error">
             <ul className="error-list">
@@ -189,7 +213,7 @@ export default function QuizEditor() {
             step={1}
             value={timeLimit}
             onChange={(event) => setTimeLimit(event.target.value)}
-            disabled={saving}
+            disabled={saving || isLocked}
           />
         </div>
 
@@ -208,12 +232,23 @@ export default function QuizEditor() {
             question={question}
             onChange={(changes) => updateQuestion(question.key, changes)}
             onRemove={() => removeQuestion(question.key)}
-            disabled={saving}
+            disabled={saving || isLocked}
           />
         ))}
 
+        {isPublished && !isLocked && (
+          <p className="hint">
+            This quiz is published, so it must keep at least {MIN_QUESTIONS_TO_PUBLISH} questions.
+          </p>
+        )}
+
         <div className="form-actions">
-          <button type="button" className="btn btn-secondary" onClick={addQuestion} disabled={saving}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={addQuestion}
+            disabled={saving || isLocked}
+          >
             + Add question
           </button>
           <button type="submit" className="btn btn-primary" disabled={saving}>

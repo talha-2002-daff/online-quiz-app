@@ -4,6 +4,14 @@ import DashboardLayout from "../../components/DashboardLayout.jsx";
 import useDashboardMessage from "../../hooks/useDashboardMessage.js";
 import api, { getErrorMessage } from "../../api/client.js";
 
+const MIN_QUESTIONS_TO_PUBLISH = 3;
+
+function publishButtonLabel(quiz, busyAction) {
+  if (busyAction === "publish") return "Publishing...";
+  if (busyAction === "unpublish") return "Unpublishing...";
+  return quiz.isPublished ? "Unpublish" : "Publish";
+}
+
 export default function TeacherDashboard() {
   const { message, error } = useDashboardMessage("teacher");
   const location = useLocation();
@@ -13,7 +21,7 @@ export default function TeacherDashboard() {
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
   const [success, setSuccess] = useState(location.state?.message || "");
-  const [deletingId, setDeletingId] = useState(null);
+  const [busy, setBusy] = useState({ id: null, action: "" });
 
   useEffect(
     function clearNavigationMessage() {
@@ -47,7 +55,7 @@ export default function TeacherDashboard() {
   async function handleDelete(quiz) {
     if (!window.confirm(`Delete "${quiz.title}"? This cannot be undone.`)) return;
 
-    setDeletingId(quiz._id);
+    setBusy({ id: quiz._id, action: "delete" });
     setSuccess("");
     setListError("");
     try {
@@ -57,7 +65,24 @@ export default function TeacherDashboard() {
     } catch (err) {
       if (err.response?.status !== 401) setListError(getErrorMessage(err));
     } finally {
-      setDeletingId(null);
+      setBusy({ id: null, action: "" });
+    }
+  }
+
+  async function handleTogglePublish(quiz) {
+    const action = quiz.isPublished ? "unpublish" : "publish";
+
+    setBusy({ id: quiz._id, action });
+    setSuccess("");
+    setListError("");
+    try {
+      const { data } = await api.patch(`/quizzes/${quiz._id}/${action}`);
+      setQuizzes((current) => current.map((item) => (item._id === quiz._id ? data.quiz : item)));
+      setSuccess(data.message);
+    } catch (err) {
+      if (err.response?.status !== 401) setListError(getErrorMessage(err));
+    } finally {
+      setBusy({ id: null, action: "" });
     }
   }
 
@@ -85,33 +110,60 @@ export default function TeacherDashboard() {
       )}
 
       <div className="quiz-list">
-        {quizzes.map((quiz) => (
-          <div key={quiz._id} className="quiz-card">
-            <div className="quiz-card-header">
-              <h4>{quiz.title}</h4>
-              <span className={`badge ${quiz.isPublished ? "badge-published" : "badge-draft"}`}>
-                {quiz.isPublished ? "Published" : "Draft"}
-              </span>
+        {quizzes.map((quiz) => {
+          const isBusy = busy.id === quiz._id;
+          const canPublish = quiz.questionCount >= MIN_QUESTIONS_TO_PUBLISH;
+
+          return (
+            <div key={quiz._id} className="quiz-card">
+              <div className="quiz-card-header">
+                <h4>{quiz.title}</h4>
+                <span className={`badge ${quiz.isPublished ? "badge-published" : "badge-draft"}`}>
+                  {quiz.isPublished ? "Published" : "Draft"}
+                </span>
+              </div>
+              <p className="muted">
+                {quiz.timeLimit} minutes · {quiz.questionCount}{" "}
+                {quiz.questionCount === 1 ? "question" : "questions"}
+              </p>
+
+              {quiz.isLocked && (
+                <p className="lock-note">
+                  🔒 {quiz.attemptCount} {quiz.attemptCount === 1 ? "attempt" : "attempts"} — questions
+                  are locked and the quiz cannot be deleted.
+                </p>
+              )}
+              {!quiz.isPublished && !canPublish && (
+                <p className="hint">
+                  Add at least {MIN_QUESTIONS_TO_PUBLISH} questions to publish this quiz.
+                </p>
+              )}
+
+              <div className="quiz-card-actions">
+                <button
+                  type="button"
+                  className={`btn btn-small ${quiz.isPublished ? "btn-secondary" : "btn-success"}`}
+                  onClick={() => handleTogglePublish(quiz)}
+                  disabled={isBusy || (!quiz.isPublished && !canPublish)}
+                >
+                  {publishButtonLabel(quiz, isBusy ? busy.action : "")}
+                </button>
+                <Link to={`/teacher/quizzes/${quiz._id}/edit`} className="btn btn-secondary btn-small btn-link">
+                  Edit
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-small"
+                  onClick={() => handleDelete(quiz)}
+                  disabled={isBusy || quiz.isLocked}
+                  title={quiz.isLocked ? "Quizzes with attempts cannot be deleted" : undefined}
+                >
+                  {isBusy && busy.action === "delete" ? "Deleting..." : "Delete"}
+                </button>
+              </div>
             </div>
-            <p className="muted">
-              {quiz.timeLimit} minutes · {quiz.questionCount}{" "}
-              {quiz.questionCount === 1 ? "question" : "questions"}
-            </p>
-            <div className="quiz-card-actions">
-              <Link to={`/teacher/quizzes/${quiz._id}/edit`} className="btn btn-secondary btn-small btn-link">
-                Edit
-              </Link>
-              <button
-                type="button"
-                className="btn btn-danger btn-small"
-                onClick={() => handleDelete(quiz)}
-                disabled={deletingId === quiz._id}
-              >
-                {deletingId === quiz._id ? "Deleting..." : "Delete"}
-              </button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </DashboardLayout>
   );
