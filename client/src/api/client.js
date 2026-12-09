@@ -1,9 +1,14 @@
 import axios from "axios";
 
 export const TOKEN_KEY = "quiz_token";
-export const USER_KEY = "quiz_user";
 
 const api = axios.create({ baseURL: "/api" });
+
+let unauthorizedHandler = null;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
 
 api.interceptors.request.use(function attachToken(config) {
   const token = localStorage.getItem(TOKEN_KEY);
@@ -12,6 +17,19 @@ api.interceptors.request.use(function attachToken(config) {
   }
   return config;
 });
+
+api.interceptors.response.use(
+  function passResponse(response) {
+    return response;
+  },
+  function handleAuthError(error) {
+    const sentToken = Boolean(error.config?.headers?.Authorization);
+    if (error.response?.status === 401 && sentToken && unauthorizedHandler) {
+      unauthorizedHandler(error.response.data?.code);
+    }
+    return Promise.reject(error);
+  }
+);
 
 export function getErrorMessage(error) {
   const data = error.response?.data;

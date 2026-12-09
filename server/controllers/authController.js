@@ -48,4 +48,8 @@ async function login(req, res) {
   });
 }
 
-module.exports = { register, login };
+function getMe(req, res) {
+  res.json({ user: toUserResponse(req.user) });
+}
+
+module.exports = { register, login, getMe, toUserResponse };

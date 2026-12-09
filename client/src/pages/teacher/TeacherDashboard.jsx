@@ -1,13 +1,15 @@
 import DashboardLayout from "../../components/DashboardLayout.jsx";
-import { useAuth } from "../../context/AuthContext.jsx";
+import useDashboardMessage from "../../hooks/useDashboardMessage.js";
 
 export default function TeacherDashboard() {
-  const { user } = useAuth();
+  const { message, error } = useDashboardMessage("teacher");
 
   return (
     <DashboardLayout title="Teacher Dashboard">
       <div className="card">
-        <p>Welcome, {user.name}! Your quizzes will appear here.</p>
+        {error && <div className="alert alert-error">{error}</div>}
+        {!error && <p>{message || "Loading..."}</p>}
+        <p className="muted">Your quizzes will appear here.</p>
       </div>
     </DashboardLayout>
   );
