@@ -236,7 +236,198 @@ input:focus {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
+.alert-success {
+  background: #dcfce7;
+  color: #166534;
+  margin-bottom: 1rem;
+}
+
+.content > .alert-error,
+.quiz-form > .alert-error {
+  margin-bottom: 1rem;
+}
+
+.error-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.btn-danger {
+  background: #dc2626;
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.btn-small {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.btn-link {
+  display: inline-block;
+  text-decoration: none;
+  margin-top: 0;
+}
+
+.badge-draft {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+.badge-published {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.section-header h3 {
+  margin: 0;
+}
+
+.empty-state {
+  text-align: center;
+  color: var(--muted);
+}
+
+.quiz-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.quiz-card {
+  background: #fff;
+  padding: 1rem 1.25rem;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.quiz-card h4 {
+  margin: 0 0 0.5rem;
+}
+
+.quiz-card p {
+  margin: 0.25rem 0;
+}
+
+.quiz-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.quiz-card-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.form-card,
+.question-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.question-card {
+  background: #fff;
+  padding: 1.25rem;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  margin-bottom: 1rem;
+}
+
+.question-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.question-header h4 {
+  margin: 0;
+}
+
+textarea {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 1rem;
+  font-family: inherit;
+  resize: vertical;
+}
+
+textarea:focus {
+  outline: 2px solid var(--primary);
+  border-color: transparent;
+}
+
+.field-label {
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  margin-bottom: 0.35rem;
+}
+
+.option-row input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.option-row input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #16a34a;
+  cursor: pointer;
+}
+
+.option-correct {
+  background: #dcfce7;
+}
+
+.option-letter {
+  font-weight: 600;
+  width: 1.25rem;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.form-actions .btn {
+  margin-top: 0;
+}
+
 @media (max-width: 480px) {
+  .form-actions .btn {
+    flex: 1;
+  }
+
+  .section-header {
+    flex-wrap: wrap;
+  }
+
   .auth-card {
     padding: 1.5rem;
   }
